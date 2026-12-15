@@ -11,16 +11,38 @@ namespace {
 
 using qd::i18n::tr;
 
-char g_brightLine[64] = "Brightness: ?";
+char g_brightLine[80] = "Brightness: ?";
 
 void refreshBrightLine() {
     float v = 0.0f;
+    if (qd::isDocked()) {
+        /* Absolute VI level: 0.00 ≈ stock, + brighter, − tries to dim. */
+        if (!qd::brightnessGet(&v)) {
+            std::snprintf(
+                g_brightLine,
+                sizeof(g_brightLine),
+                "%s (TV): ?",
+                tr("Level", "Уровень")
+            );
+            return;
+        }
+        std::snprintf(
+            g_brightLine,
+            sizeof(g_brightLine),
+            "%s (TV): %+.2f",
+            tr("Level", "Уровень"),
+            (double)v
+        );
+        return;
+    }
+
     if (!qd::brightnessGet(&v)) {
         std::snprintf(
             g_brightLine,
             sizeof(g_brightLine),
-            "%s",
-            tr("Brightness: unavailable", "Яркость: недоступна")
+            "%s (%s): ?",
+            tr("Brightness", "Яркость"),
+            tr("Console", "Консоль")
         );
         return;
     }
@@ -34,8 +56,9 @@ void refreshBrightLine() {
     std::snprintf(
         g_brightLine,
         sizeof(g_brightLine),
-        "%s: %d%%",
+        "%s (%s): %d%%",
         tr("Brightness", "Яркость"),
+        tr("Console", "Консоль"),
         pct
     );
 }
@@ -56,6 +79,19 @@ void setHwValue(tsl::elm::ListItem *item, bool known, bool on) {
     }
 }
 
+void refreshAutoBrightItem(tsl::elm::ListItem *item) {
+    if (!item) {
+        return;
+    }
+    if (qd::isDocked()) {
+        item->setValue(tr("n/a", "н/д"), true);
+        return;
+    }
+    bool on = false;
+    bool ok = qd::autoBrightGet(&on);
+    setHwValue(item, ok, on);
+}
+
 void applyRadioState(tsl::elm::ListItem *wifi,
                      tsl::elm::ListItem *bt,
                      tsl::elm::ListItem *nfc,
@@ -65,13 +101,48 @@ void applyRadioState(tsl::elm::ListItem *wifi,
     setHwValue(nfc, st.nfcKnown, st.nfc);
 }
 
+/* L = dimmer; R = brighter (hold to repeat). */
+bool handleBrightnessKeys(u64 keysDown, u64 keysHeld) {
+    constexpr u32 kHoldStart = 10;
+    constexpr u32 kHoldEvery = 3;
+    static u32 hold = 0;
+
+    const bool brighter = (keysHeld & HidNpadButton_R) != 0;
+    const bool dimmer = (keysHeld & HidNpadButton_L) != 0;
+
+    if (keysDown & HidNpadButton_R) {
+        hold = 0;
+        (void)qd::brightnessStep(1);
+        refreshBrightLine();
+        return true;
+    }
+    if (keysDown & HidNpadButton_L) {
+        hold = 0;
+        (void)qd::brightnessStep(-1);
+        refreshBrightLine();
+        return true;
+    }
+
+    if (brighter != dimmer) {
+        hold++;
+        if (hold == 1 || (hold >= kHoldStart && ((hold - kHoldStart) % kHoldEvery) == 0)) {
+            (void)qd::brightnessStep(brighter ? 1 : -1);
+            refreshBrightLine();
+            return true;
+        }
+        return true;
+    }
+    hold = 0;
+    return false;
+}
+
 } // namespace
 
 class QuickGui : public tsl::Gui {
 public:
     tsl::elm::Element *createUI() override {
         const std::string subtitle =
-            std::string(tr("Quick system settings", "Быстрые настройки системы")) + "  ·  v1.0";
+            std::string(tr("Quick system settings", "Быстрые настройки системы")) + "  ·  v1.1";
         auto *frame = new tsl::elm::OverlayFrame("QuickDeck", subtitle);
         auto *list = new tsl::elm::List();
 
@@ -107,11 +178,28 @@ public:
 
         list->addItem(new tsl::elm::CategoryHeader(tr("Display", "Экран")));
 
+        /* Wake / reopen after full-black: bump -1.00 → 0.00. */
+        if (qd::tvLevelFailsafe()) {
+            /* fall through to refresh */
+        }
         refreshBrightLine();
         list->addItem(
             new tsl::elm::CustomDrawer([](tsl::gfx::Renderer *renderer, s32 x, s32 y, s32 w, s32 h) {
                 renderer->drawString(
                     g_brightLine,
+                    false,
+                    x + 13,
+                    y + 18,
+                    15,
+                    a(tsl::style::color::ColorDescription)
+                );
+            }),
+            28
+        );
+        list->addItem(
+            new tsl::elm::CustomDrawer([](tsl::gfx::Renderer *renderer, s32 x, s32 y, s32 w, s32 h) {
+                renderer->drawString(
+                    tr("Also L/R (hold)", "Также L/R (удержание)"),
                     false,
                     x + 13,
                     y + 18,
@@ -145,13 +233,9 @@ public:
         list->addItem(bright);
 
         m_autoBright = new tsl::elm::ListItem(tr("Auto-brightness", "Автояркость"));
-        {
-            bool on = false;
-            bool ok = qd::autoBrightGet(&on);
-            setHwValue(m_autoBright, ok, on);
-        }
+        refreshAutoBrightItem(m_autoBright);
         m_autoBright->setClickListener([this](u64 keys) {
-            if (!(keys & HidNpadButton_A) || qd::g_busy) {
+            if (!(keys & HidNpadButton_A) || qd::g_busy || qd::isDocked()) {
                 return false;
             }
             qd::g_busy = true;
@@ -159,9 +243,7 @@ public:
             if (qd::autoBrightGet(&cur)) {
                 (void)qd::autoBrightSet(!cur);
             }
-            bool on = false;
-            bool ok = qd::autoBrightGet(&on);
-            setHwValue(m_autoBright, ok, on);
+            refreshAutoBrightItem(m_autoBright);
             refreshBrightLine();
             qd::g_busy = false;
             return true;
@@ -172,8 +254,32 @@ public:
         return frame;
     }
 
+    bool handleInput(
+        u64 keysDown,
+        u64 keysHeld,
+        const HidTouchState &touch,
+        HidAnalogStickState left,
+        HidAnalogStickState right
+    ) override {
+        if (handleBrightnessKeys(keysDown, keysHeld)) {
+            return true;
+        }
+        return tsl::Gui::handleInput(keysDown, keysHeld, touch, left, right);
+    }
+
     void update() override {
         static u32 tick = 0;
+        static u64 lastSysTick = 0;
+        u64 now = armGetSystemTick();
+        if (lastSysTick != 0) {
+            /* Large gap ≈ process was suspended (sleep). */
+            u64 gapNs = armTicksToNs(now - lastSysTick);
+            if (gapNs > 2000000000ULL && qd::tvLevelFailsafe()) {
+                refreshBrightLine();
+            }
+        }
+        lastSysTick = now;
+
         tick++;
         if ((tick % 30) == 0) {
             refreshBrightLine();
@@ -183,9 +289,7 @@ public:
             qd::RadioState st{};
             qd::readRadios(&st);
             applyRadioState(m_wifi, m_bt, m_nfc, st);
-            bool on = false;
-            bool ok = qd::autoBrightGet(&on);
-            setHwValue(m_autoBright, ok, on);
+            refreshAutoBrightItem(m_autoBright);
         }
     }
 
@@ -224,14 +328,13 @@ public:
         fsdevMountSdmc();
         setInitialize();
         qd::i18n::init();
-        if (R_SUCCEEDED(setsysInitialize())) {
+        qd::initServices();
+        if (qd::g_setsysOk) {
             SetSysFirmwareVersion fw{};
             if (R_SUCCEEDED(setsysGetFirmwareVersion(&fw))) {
                 hosversionSet(MAKEHOSVERSION(fw.major, fw.minor, fw.micro));
             }
-            setsysExit();
         }
-        qd::initServices();
         setExit();
     }
 

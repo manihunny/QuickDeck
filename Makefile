@@ -1,14 +1,23 @@
-.PHONY: all clean overlay dist docker-build release-zip
+.PHONY: all clean overlay sysmodule dist docker-build release-zip
 
-all: overlay dist
+QD_TID := 00FF000071646BFF
+
+all: sysmodule overlay dist
+
+sysmodule:
+	$(MAKE) -C sysmodule
 
 overlay:
 	$(MAKE) -C overlay
 
-dist: overlay
+dist: sysmodule overlay
+	mkdir -p dist/atmosphere/contents/$(QD_TID)/flags
 	mkdir -p dist/switch/.overlays
+	cp sysmodule/quickdeck.nsp dist/atmosphere/contents/$(QD_TID)/exefs.nsp
+	touch dist/atmosphere/contents/$(QD_TID)/flags/boot2.flag
+	printf '%s\n' '{' '  "name": "QuickDeck",' '  "tid": "$(QD_TID)",' '  "requires_reboot": true' '}' > dist/atmosphere/contents/$(QD_TID)/toolbox.json
 	cp overlay/quickdeck.ovl dist/switch/.overlays/quickdeck.ovl
-	@echo "Done: copy dist/ to SD root"
+	@echo "Done: copy dist/ to SD root (reboot once for sysmodule)"
 
 release-zip: dist
 	rm -f QuickDeck-sdout.zip
@@ -16,6 +25,7 @@ release-zip: dist
 	@echo "Wrote QuickDeck-sdout.zip"
 
 clean:
+	$(MAKE) -C sysmodule clean
 	$(MAKE) -C overlay clean
 	rm -rf dist QuickDeck-sdout.zip
 

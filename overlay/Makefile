@@ -8,7 +8,7 @@ TOPDIR ?= $(CURDIR)
 include $(DEVKITPRO)/libnx/switch_rules
 
 APP_TITLE	:=	QuickDeck
-APP_VERSION	:=	1.0
+APP_VERSION	:=	1.1
 
 TARGET		:=	quickdeck
 BUILD		:=	build

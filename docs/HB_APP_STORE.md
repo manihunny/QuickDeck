@@ -11,11 +11,11 @@ Submit at: https://submit.fortheusers.org/
 | **Author** | manihunny |
 | **Category** | Misc |
 | **Contact** | GitHub @manihunny |
-| **Version** | 1.0 |
+| **Version** | 1.1 |
 | **Licence** | MIT |
 | **App URL** | https://github.com/manihunny/QuickDeck |
 | **Short description** | Quick Wi-Fi / BT / NFC / brightness |
-| **Changelog** | Initial public release: Wi-Fi, Bluetooth, NFC toggles and brightness controls. |
+| **Changelog** | Docked TV absolute level, L/R brightness, post-wake restore to 0.00 via sysmodule. |
 
 ### Detailed description
 
@@ -24,10 +24,11 @@ QuickDeck is an Ultrahand/Tesla overlay for quick system settings on Nintendo Sw
 
 Features:
 - Wi-Fi, Bluetooth, and NFC toggles (hardware-confirmed state)
-- Brightness − / + in 10% steps
-- Auto-brightness toggle
+- Brightness − / + (also L/R); Console LCD or docked TV absolute level
+- Post-wake failsafe restores full-black TV level (-1.00) to stock 0.00
+- Auto-brightness toggle (handheld)
 
-Requires Atmosphere and Ultrahand Overlay or Tesla Menu + nx-ovlloader. UI: English and Russian (follows Ultrahand language).
+Requires Atmosphere and Ultrahand Overlay or Tesla Menu + nx-ovlloader. Reboot once after install for the sysmodule. UI: English and Russian (follows Ultrahand language).
 ```
 
 ### AI disclosure
@@ -49,11 +50,9 @@ Extra screenshots for README / PR: `screenshot-1.jpg`, `screenshot-2.jpg`.
 
 After listing, new GitHub Releases (`v1.0`, `v1.1`, …) are usually picked up for store updates.
 
-## Brewstore (Sphaira / Switch 2 catalog)
+## Brewstore
 
-PR to https://github.com/HerXayah/brewstore-repo with `packages/quickdeck/manifest.json` (see `docs/brewstore/manifest.json` in this repo).
-
-Release asset must be `QuickDeck-sdout.zip` extracting to SD root (`target`: `sdmc:/`).
+Not applicable: QuickDeck is an Atmosphere / Ultrahand overlay for Switch 1. Brewstore targets Switch 2.
 
 ## Other discovery channels (optional)
 
